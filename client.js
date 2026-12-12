@@ -381,6 +381,16 @@ window.__ModuleLoader__.load({
       const [openProject, setOpenProject] = useState(null);
       const [models, setModels] = useState(null);
 
+      function buildSections(md) {
+        const sections = parseTasks(md);
+        const URG = { E0: 0, E1: 1, E2: 2, E3: 3 };
+        for (const sec of sections) { if (sec.key === '已完成' || sec.key === '定时') continue; sec.rows.sort((a, b) => ((URG[a.urgency] == null ? 9 : URG[a.urgency]) - (URG[b.urgency] == null ? 9 : URG[b.urgency])) || String(a.id || '').localeCompare(String(b.id || ''))); }
+        for (const sec of sections) for (const row of sec.rows) {
+          row.session = row.sessionName ? { id: '', title: row.sessionName, count: 0 } : null;
+        }
+        return sections;
+      }
+
       useEffect(() => {
         let alive = true;
         let timer = null;
@@ -388,12 +398,7 @@ window.__ModuleLoader__.load({
           try {
             const md = await readTasks(ctx);
             if (!alive) return;
-            const sections = parseTasks(md);
-            const URG = { E0: 0, E1: 1, E2: 2, E3: 3 };
-            for (const sec of sections) { if (sec.key === '已完成' || sec.key === '定时') continue; sec.rows.sort((a, b) => ((URG[a.urgency] == null ? 9 : URG[a.urgency]) - (URG[b.urgency] == null ? 9 : URG[b.urgency])) || String(a.id || '').localeCompare(String(b.id || ''))); }
-            for (const sec of sections) for (const row of sec.rows) {
-              row.session = row.sessionName ? { id: '', title: row.sessionName, count: 0 } : null;
-            }
+            const sections = buildSections(md);
             const snap = { loading: false, error: null, sections, md, updated: new Date() };
             boardCache = snap;
             setState(snap);
@@ -421,8 +426,25 @@ window.__ModuleLoader__.load({
           }
         }
         load();
-        timer = setInterval(load, 20000);
+        timer = setInterval(load, 60000);
         return () => { alive = false; if (timer) clearInterval(timer); };
+      }, [ctx]);
+
+      // 手动刷新/整理后：只重读 TASKS.md（不重扫会话、不重启模型探测），又快又不丢上下文
+      useEffect(() => {
+        if (!tick) return;
+        let alive = true;
+        (async () => {
+          try {
+            const md = await readTasks(ctx);
+            if (!alive) return;
+            const sections = buildSections(md);
+            const snap = { loading: false, error: null, sections, md, updated: new Date() };
+            boardCache = snap;
+            setState(snap);
+          } catch (e) { /* 失败保留旧数据 */ }
+        })();
+        return () => { alive = false; };
       }, [ctx, tick]);
 
       const lines = state.md ? state.md.split('\n') : [];
