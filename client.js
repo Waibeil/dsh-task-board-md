@@ -469,6 +469,27 @@ window.__ModuleLoader__.load({
           h('div', { style: { flex: 1 } }),
           toast ? h('div', { style: { opacity: 0.75, fontSize: 11 } }, toast) : null,
           h('button', { onClick: () => setTick((n) => n + 1), style: { fontSize: 12, padding: '2px 10px', cursor: 'pointer' } }, '刷新'),
+          h('button', {
+            title: '把象限里状态为「已完成」的行搬进「已完成」区（写盘前自动备份 TASKS.md）',
+            onClick: async () => {
+              try {
+                let url = 'task-board-md/tidy';
+                try {
+                  if (ctx.betterSidebar && typeof ctx.betterSidebar.hostRouteUrl === 'function') url = ctx.betterSidebar.hostRouteUrl('task-board-md/tidy');
+                  else url = new URL('task-board-md/tidy', document.baseURI).toString();
+                } catch (e) { /* relative fallback */ }
+                const res = await fetch(url, { method: 'POST', headers: { accept: 'application/json' } });
+                const json = await res.json();
+                if (!json || json.ok === false) throw new Error((json && json.error && json.error.message) || ('HTTP ' + res.status));
+                const v = json.value || {};
+                flash(v.moved ? ('已整理 ' + v.moved + ' 条' + (v.backup ? '（备份 ' + v.backup + '）' : '')) : '没有需要整理的已完成任务');
+                setTick((n) => n + 1);
+              } catch (e) {
+                flash('整理失败：' + String((e && e.message) || e));
+              }
+            },
+            style: { fontSize: 12, padding: '2px 10px', cursor: 'pointer' },
+          }, '整理已完成'),
         ),
         h('div', { style: { display: 'flex', gap: 14, alignItems: 'center', fontSize: 12, marginBottom: 8, opacity: 0.85 } },
           h('span', null, '主机：' + (!models ? '探测中…' : (models.probeFailed ? '探测失败' : (models.host && models.host.alive ? (models.host.busy ? '工作中' : '空闲') : '离线')))),
@@ -521,7 +542,16 @@ window.__ModuleLoader__.load({
             ),
             );
           };
-          const doneSec = state.sections.find((s) => s.key === '已完成');
+          const isDoneRow = (row) => {
+            const st = String(row.state || '');
+            return /已完成/.test(st) && !/待审|处理中|打回/.test(st);
+          };
+          const doneSec0 = state.sections.find((s) => s.key === '已完成');
+          const doneExtra = [];
+          const visibleSections = state.sections
+            .filter((sec) => isNormalSection(sec.key) && sec.key !== '持续项')
+            .map((sec) => ({ ...sec, rows: sec.rows.filter((row) => { if (isDoneRow(row)) { doneExtra.push(row); return false; } return true; }) }));
+          const doneSec = doneSec0 ? { ...doneSec0, rows: [...doneExtra, ...doneSec0.rows] } : (doneExtra.length ? { key: '已完成', title: '已完成', rows: doneExtra } : null);
           const persistSec = state.sections.find((s) => s.key === '持续项');
           const renderProjects = () => h('div', { key: 'projects', style: { flex: '1 1 0', minWidth: 150, display: 'flex', flexDirection: 'column', background: 'color-mix(in srgb, currentColor 3%, transparent)', borderRadius: 8, padding: '8px 10px', minHeight: 0 } },
             h('div', { style: { display: 'flex', alignItems: 'center', gap: 6, paddingBottom: 6, borderBottom: '1px solid color-mix(in srgb, currentColor 14%, transparent)' } },
@@ -548,7 +578,10 @@ window.__ModuleLoader__.load({
           );
           return h('div', { style: { flex: 1, display: 'flex', gap: 14, minHeight: 0, minWidth: 0 } },
             h('div', { style: { flex: '4 1 0', display: 'grid', gridTemplateColumns: '1fr 1fr', gridTemplateRows: '1fr 1fr', gap: 10, minHeight: 0, minWidth: 0 } },
-              state.sections.filter((sec) => isNormalSection(sec.key) && sec.key !== '持续项').map(renderSection)),
+              state.sections.filter((sec) => isNormalSection(sec.key) && sec.key !== '持续项').map((sec) => {
+                const v = visibleSections.find((x) => x.key === sec.key);
+                return renderSection(v || sec);
+              })),
             h('div', { style: { flex: '3 1 0', display: 'flex', flexDirection: 'column', gap: 10, minHeight: 0, minWidth: 0 } },
               h('div', { style: { flex: '3 1 0', display: 'flex', gap: 10, minHeight: 0, minWidth: 0 } },
                 [doneSec, persistSec].filter(Boolean).map(renderSection)),

@@ -1,6 +1,6 @@
 {
   "name": "dsh-task-board-md",
-  "version": "0.8.5",
+  "version": "0.9.0",
   "private": true,
   "type": "module",
   "description": "Read-only task board tab for DSH sidebar: renders PM/state/TASKS.md as five zones.",

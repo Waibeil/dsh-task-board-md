@@ -17,7 +17,7 @@ import { spawnSync } from 'node:child_process'
 export const inject = ['webServer', 'connection']
 
 const WORKSPACE = 'C:\\Users\\Yann\\Documents\\deepseek-harness\\default-workspace'
-const TASKS = path.join(WORKSPACE, 'PM', 'state', 'TASKS.md')
+const TASKS = process.env.TASK_BOARD_TASKS || path.join(WORKSPACE, 'PM', 'state', 'TASKS.md')
 const SESSIONS = path.join(os.homedir(), '.dsh', 'sessions')
 const PROJCACHE = path.join(os.homedir(), '.dsh', 'storages', 'session_projcache', 'sessions')
 const TEXT_EXT = new Set(['.md', '.txt', '.json', '.js', '.mjs', '.cjs', '.yml', '.yaml', '.csv'])
@@ -31,6 +31,53 @@ let scanCache = { at: 0, map: null }
 function send(res, status, body) {
   res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
   res.end(JSON.stringify(body))
+}
+
+/**
+ * 把散落在四个象限里的「已完成」任务行搬到 `## 已完成` 区。
+ * - 只动状态列含「已完成」的行（不含 待审 / 处理中 / 打回）
+ * - 写盘前备份 TASKS.md.bak-<时间戳>，失败不改原文件
+ * - 幂等：没有可搬的行就返回 moved: 0
+ */
+function tidyCompleted() {
+  const text = fs.readFileSync(TASKS, 'utf8')
+  const eol = text.includes('\r\n') ? '\r\n' : '\n'
+  const lines = text.split(/\r?\n/)
+  const movable = []
+  const kept = []
+  let section = ''
+  for (const line of lines) {
+    const head = line.match(/^##\s+(.+?)\s*$/)
+    if (head) { section = head[1]; kept.push(line); continue }
+    const isRow = /^\|\s*\*\*T\d/.test(line)
+    if (isRow && section && !/已完成|持续项|定时/.test(section)) {
+      const cells = line.split('|')
+      const state = String(cells[4] || '').trim()
+      if (/已完成/.test(state) && !/待审|处理中|打回/.test(state)) { movable.push(line); continue }
+    }
+    kept.push(line)
+  }
+  if (!movable.length) return { moved: 0, backup: null }
+
+  // 找「已完成」区；没有就新建在文件末尾
+  let start = kept.findIndex((l) => /^##\s*已完成/.test(l))
+  if (start < 0) {
+    kept.push('', '## 已完成', '', '| # | 任务标题 | 任务详情 | 状态 |', '|---|---|---|---|')
+    start = kept.length - 5
+  }
+  // 插到该区表头分隔线之后（新的在上）
+  let insertAt = start + 1
+  for (let i = start + 1; i < kept.length; i++) {
+    if (/^##\s/.test(kept[i])) break
+    if (/^\|\s*:?-{3,}/.test(kept[i])) { insertAt = i + 1; break }
+  }
+  kept.splice(insertAt, 0, ...movable)
+
+  const stamp = new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14)
+  const backup = TASKS + '.bak-' + stamp
+  fs.copyFileSync(TASKS, backup)
+  fs.writeFileSync(TASKS, kept.join(eol))
+  return { moved: movable.length, backup: path.basename(backup), ids: movable.map((l) => (l.match(/\*\*(T\d+[a-z]?)\*\*/) || [])[1]).filter(Boolean) }
 }
 
 function decodeFrames(buf) {
@@ -205,6 +252,10 @@ export function apply(ctx) {
           send(res, 200, { ok: true, value: { titles: readTitles(), byTask: sessionMap() } })
           return
         }
+        if (url.pathname === '/task-board-md/tidy' && req.method === 'POST') {
+          send(res, 200, { ok: true, value: tidyCompleted() })
+          return
+        }
         send(res, 404, { ok: false, error: { code: 'not-found' } })
       } catch (error) {
         send(res, 500, { ok: false, error: { code: 'read-failed', message: String((error && error.message) || error) } })
@@ -212,3 +263,5 @@ export function apply(ctx) {
     },
   }))
 }
+
+export { tidyCompleted }

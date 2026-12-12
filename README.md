@@ -26,6 +26,7 @@ Then open the sidebar entry **看板 / Board**.
 - **Projects panel**: one row per project, with its task IDs listed inline.
 - **Project page**: click a project to open a modal listing its tasks (ID / state / title).
 - **Task detail**: click a task ID to preview the original Markdown line.
+- **Tidy completed**: moves rows whose state contains 已完成 into the 已完成 section, after backing the file up to `TASKS.md.bak-<timestamp>`; the board also displays those rows there without writing anything.
 
 ## Layout contract (as used here)
 
@@ -66,7 +67,8 @@ MIT — see [LICENSE](LICENSE).
 - **项目栏**：一行一个项目，直接列出任务编号；
 - **项目二级页**：点项目弹出该项目的任务列表（编号 / 状态 / 标题）；
 - **任务详情**：点编号预览 TASKS.md 原始行。
+- **整理已完成**：把四个象限里状态含「已完成」的行搬进「已完成」区；写入前自动备份 `TASKS.md.bak-<时间戳>`，失败不动原文件。看板本身也会把这些行显示在「已完成」区（只影响显示，不写盘）。
 
-### 状态
+## 状态
 
 早期版本，项目二级页是 2026-12 新加的。已知缺口：没有搜索、不能拖拽、区名不能自定义。先当起点用，别当成品。
