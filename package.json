@@ -1,0 +1,31 @@
+{
+  "name": "dsh-task-board-md",
+  "version": "0.8.5",
+  "private": true,
+  "type": "module",
+  "description": "Read-only task board tab for DSH sidebar: renders PM/state/TASKS.md as five zones.",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "icon.svg",
+    "docs"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-slots"
+      ]
+    }
+  }
+}
