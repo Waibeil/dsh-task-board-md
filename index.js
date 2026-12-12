@@ -60,7 +60,7 @@ function tidyCompleted() {
   if (!movable.length) return { moved: 0, backup: null }
 
   // 找「已完成」区；没有就新建在文件末尾
-  let start = kept.findIndex((l) => /^##\s*已完成/.test(l))
+  let start = kept.findIndex((l) => /^##\s/.test(l) && /已完成/.test(l))
   if (start < 0) {
     kept.push('', '## 已完成', '', '| # | 任务标题 | 任务详情 | 状态 |', '|---|---|---|---|')
     start = kept.length - 5
